@@ -196,7 +196,7 @@ cp skills/g2s/SKILL.md ~/.gemini/config/skills/g2s/SKILL.md`,
 # Then launch OpenCode Desktop + reload MCP servers in Antigravity`,
 }
 
-function ChibiWhaleSvg({ id, className, size = 72, variant = 'blue' }) {
+function ChibiWhaleSvg({ id, className, size = 72, variant = 'blue', faceRight = false }) {
   const gradStart = variant === 'violet' ? '#8B5CF6' : '#4285F4'
   const gradMid = variant === 'violet' ? '#E879F9' : '#22D3EE'
   const gradEnd = variant === 'violet' ? '#38BDF8' : '#8B5CF6'
@@ -204,6 +204,7 @@ function ChibiWhaleSvg({ id, className, size = 72, variant = 'blue' }) {
   return (
     <svg
       className={className}
+      style={faceRight ? { transform: 'scaleX(-1)' } : undefined}
       width={size}
       height={size * 0.72}
       viewBox="0 0 120 86"
@@ -217,8 +218,9 @@ function ChibiWhaleSvg({ id, className, size = 72, variant = 'blue' }) {
           <stop offset="100%" stopColor={gradEnd} />
         </linearGradient>
       </defs>
-      {/* Tail */}
+      {/* Tail (animated wag) */}
       <path
+        className="whale-tail"
         d="M90 48C101 44 108 35 113 28C115 39 112 46 105 51C112 54 115 60 113 68C105 63 98 56 90 52Z"
         fill={`url(#${id})`}
       />
@@ -232,26 +234,40 @@ function ChibiWhaleSvg({ id, className, size = 72, variant = 'blue' }) {
         d="M19 52C26 65 44 70 64 68C78 67 87 61 91 53C74 58 43 59 19 52Z"
         fill="rgba(255,255,255,0.28)"
       />
-      {/* Little fin */}
+      {/* Little fin (animated flutter) */}
       <path
+        className="whale-fin"
         d="M52 55C50 64 43 68 38 67C40 60 44 55 52 55Z"
         fill="rgba(255,255,255,0.25)"
       />
       {/* Glossy highlight */}
       <ellipse cx="38" cy="24" rx="14" ry="5.5" transform="rotate(-14 38 24)" fill="rgba(255,255,255,0.34)" />
-      {/* Cute chibi eye */}
-      <circle cx="32" cy="41" r="4.5" fill="#0B1020" />
-      <circle cx="33.5" cy="39.5" r="1.6" fill="#FFFFFF" />
+      {/* Cute chibi eye (blinking) */}
+      <g className="whale-eye">
+        <circle cx="32" cy="41" r="4.5" fill="#0B1020" />
+        <circle cx="33.5" cy="39.5" r="1.6" fill="#FFFFFF" />
+      </g>
       {/* Blush */}
       <ellipse cx="42" cy="46" rx="4.2" ry="2.2" fill="rgba(244,114,182,0.55)" />
       {/* Smile */}
       <path d="M18 49C22 53 28 53 33 50" stroke="#0B1020" strokeWidth="2.2" strokeLinecap="round" opacity="0.65" />
-      {/* Bubble */}
-      <circle cx="22" cy="14" r="4" fill="rgba(56,189,248,0.55)" />
-      <circle cx="14" cy="22" r="2.3" fill="rgba(232,121,249,0.6)" />
+      {/* Animated rising zero-G bubbles */}
+      <circle className="whale-bubble-a" cx="22" cy="14" r="4" fill="rgba(56,189,248,0.65)" />
+      <circle className="whale-bubble-b" cx="14" cy="22" r="2.6" fill="rgba(232,121,249,0.7)" />
     </svg>
   )
 }
+
+const SPACE_BUBBLES = [
+  { left: '8%', size: 12, duration: '14s', delay: '0s' },
+  { left: '19%', size: 8, duration: '19s', delay: '-5s' },
+  { left: '32%', size: 16, duration: '22s', delay: '-9s' },
+  { left: '47%', size: 10, duration: '16s', delay: '-2s' },
+  { left: '61%', size: 14, duration: '20s', delay: '-12s' },
+  { left: '74%', size: 9, duration: '15s', delay: '-6s' },
+  { left: '86%', size: 15, duration: '24s', delay: '-10s' },
+  { left: '93%', size: 11, duration: '18s', delay: '-4s' },
+]
 
 export default function App() {
   const initialLang =
@@ -284,15 +300,45 @@ export default function App() {
         <div className="aurora-orb two" />
         <div className="aurora-orb three" />
         <div className="aurora-orb four" />
+        <div className="cosmic-ring r1" />
+        <div className="cosmic-ring r2" />
         <div className="starfield" />
+        <div className="starfield-layer2" />
+        {SPACE_BUBBLES.map((b, i) => (
+          <div
+            key={i}
+            className="space-bubble"
+            style={{
+              left: b.left,
+              width: b.size,
+              height: b.size,
+              animationDuration: b.duration,
+              animationDelay: b.delay,
+            }}
+          />
+        ))}
       </div>
 
-      {/* Floating Chibi Whales */}
+      {/* Floating Animated Chibi Whales gliding through space */}
       <div className="whale-layer" aria-hidden="true">
-        <ChibiWhaleSvg id="fw1" className="floating-whale w1" size={96} variant="violet" />
-        <ChibiWhaleSvg id="fw2" className="floating-whale w2" size={82} variant="blue" />
-        <ChibiWhaleSvg id="fw3" className="floating-whale w3" size={68} variant="blue" />
-        <ChibiWhaleSvg id="fw4" className="floating-whale w4" size={74} variant="violet" />
+        <div className="whale-track t1">
+          <ChibiWhaleSvg id="fw1" className="floating-whale" size={108} variant="violet" faceRight />
+        </div>
+        <div className="whale-track t2">
+          <ChibiWhaleSvg id="fw2" className="floating-whale" size={92} variant="blue" />
+        </div>
+        <div className="whale-track t3">
+          <ChibiWhaleSvg id="fw3" className="floating-whale" size={76} variant="blue" faceRight />
+        </div>
+        <div className="whale-track t4">
+          <ChibiWhaleSvg id="fw4" className="floating-whale" size={84} variant="violet" />
+        </div>
+        <div className="whale-track t5">
+          <ChibiWhaleSvg id="fw5" className="floating-whale" size={64} variant="violet" faceRight />
+        </div>
+        <div className="whale-track t6">
+          <ChibiWhaleSvg id="fw6" className="floating-whale" size={58} variant="blue" />
+        </div>
       </div>
 
       <div className="page-wrap">
