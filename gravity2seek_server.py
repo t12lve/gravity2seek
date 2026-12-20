@@ -29,6 +29,8 @@ SERVER_VERSION = "1.1.1"
 MAX_SPAWN_WORKERS = 10
 VALID_THINKING_LEVELS = ("default", "none", "low", "medium", "high", "max")
 COMPACT_REPORT_LIMIT = 2000
+DEFAULT_WAKE_AFTER_SECONDS = int(os.environ.get("OPENCODE_WAKE_AFTER_SECONDS", "90") or "90")
+DEFAULT_WAKE_GRACE_SECONDS = 30
 
 mcp = FastMCP(
     name=SERVER_NAME,
@@ -297,6 +299,96 @@ async def _run_cli(
     stdout = stdout_b.decode("utf-8", errors="replace")
     stderr = stderr_b.decode("utf-8", errors="replace")
     return proc.returncode or 0, stdout, stderr, duration_ms
+
+
+async def _run_cli_with_watchdog(
+    cli: Path,
+    args: list[str],
+    cwd: Path | None = None,
+    timeout_seconds: int = 300,
+    wake_after_seconds: int = DEFAULT_WAKE_AFTER_SECONDS,
+) -> tuple[int, str, str, int, int, bool]:
+    """Run opencode-cli with an automatic wake-up watchdog when output goes silent.
+
+    If OpenCode produces no stdout/stderr for `wake_after_seconds`:
+    1. Sends a lightweight wake-up check (`service status`) to nudge the service.
+    2. Waits up to `DEFAULT_WAKE_GRACE_SECONDS` more for new output.
+    3. If still silent, terminates the stalled process and returns `stalled=True`
+       so the caller can retry or advance to the next fallback model.
+
+    Returns: `(exit_code, stdout, stderr, duration_ms, wake_count, stalled)`.
+    """
+    start = time.monotonic()
+    wake_after = max(5, min(int(wake_after_seconds), timeout_seconds))
+    last_activity = start
+    wake_count = 0
+    stalled = False
+    stdout_lines: list[str] = []
+    stderr_lines: list[str] = []
+
+    proc = await asyncio.create_subprocess_exec(
+        str(cli),
+        *args,
+        cwd=str(cwd) if cwd else None,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+
+    async def _drain(stream: asyncio.StreamReader | None, bucket: list[str]) -> None:
+        nonlocal last_activity
+        if stream is None:
+            return
+        while True:
+            chunk = await stream.readline()
+            if not chunk:
+                break
+            last_activity = time.monotonic()
+            bucket.append(chunk.decode("utf-8", errors="replace"))
+
+    drain_out = asyncio.create_task(_drain(proc.stdout, stdout_lines))
+    drain_err = asyncio.create_task(_drain(proc.stderr, stderr_lines))
+
+    try:
+        nudged_for_current_idle = False
+        while proc.returncode is None:
+            await asyncio.sleep(0.5)
+            now = time.monotonic()
+
+            if now - start >= timeout_seconds:
+                stalled = True
+                proc.kill()
+                await proc.wait()
+                break
+
+            idle_for = now - last_activity
+            if not nudged_for_current_idle and idle_for >= wake_after:
+                # Wake / nudge the running OpenCode background service
+                wake_count += 1
+                nudged_for_current_idle = True
+                await _check_opencode_service(cli)
+            elif nudged_for_current_idle:
+                if idle_for < wake_after:
+                    # Output resumed after wake-up nudge
+                    nudged_for_current_idle = False
+                elif idle_for >= wake_after + DEFAULT_WAKE_GRACE_SECONDS:
+                    stalled = True
+                    proc.kill()
+                    await proc.wait()
+                    break
+
+        await asyncio.gather(drain_out, drain_err, return_exceptions=True)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        for task in (drain_out, drain_err):
+            if not task.done():
+                task.cancel()
+
+    duration_ms = int((time.monotonic() - start) * 1000)
+    code = -1 if stalled else (proc.returncode or 0)
+    return code, "".join(stdout_lines), "".join(stderr_lines), duration_ms, wake_count, stalled
 
 
 async def _check_opencode_service(cli: Path) -> tuple[bool, str | None, str | None]:
@@ -570,6 +662,7 @@ async def _execute_single_task(
     last_parsed: dict[str, Any] = _parse_opencode_jsonl("")
     last_model_arg: str | None = None
     total_duration_ms = 0
+    total_wakes = 0
     failed_models: list[str] = []
 
     for candidate in candidates:
@@ -597,14 +690,15 @@ async def _execute_single_task(
                 args.extend(["--file", str(resolved_file)])
         args.append(task)
 
-        code, stdout, stderr, duration_ms = await _run_cli(
+        code, stdout, stderr, duration_ms, wake_count, stalled = await _run_cli_with_watchdog(
             cli, args, cwd=cwd, timeout_seconds=timeout_seconds
         )
         total_duration_ms += duration_ms
+        total_wakes += wake_count
         parsed = _parse_opencode_jsonl(stdout)
 
         last_code = code
-        last_stderr = stderr
+        last_stderr = stderr or ("OpenCode stalled after wake-up nudge." if stalled else "")
         last_parsed = parsed
         last_model_arg = model_arg
 
@@ -620,12 +714,14 @@ async def _execute_single_task(
                 compact=compact,
                 include_thinking=include_thinking,
                 code=code,
-                stderr=stderr,
+                stderr=last_stderr,
                 title=clean_title,
                 agent=agent,
             )
             if model_arg:
                 report["model_used"] = model_arg
+            if total_wakes:
+                report["wake_count"] = total_wakes
             if failed_models:
                 report["fallback_from"] = failed_models
             return report
@@ -647,6 +743,8 @@ async def _execute_single_task(
         title=clean_title,
         agent=agent,
     )
+    if total_wakes:
+        report["wake_count"] = total_wakes
     if failed_models:
         report["fallback_from"] = failed_models
     return report
@@ -683,6 +781,7 @@ async def g2s_status(working_directory: str | None = None) -> str:
         "opencode_service_url": service_url,
         "detected_default_model": _detect_active_model_id(),
         "model_fallback_chain": await _get_model_fallback_chain(cli),
+        "wake_after_seconds": DEFAULT_WAKE_AFTER_SECONDS,
         "max_parallel_workers": MAX_SPAWN_WORKERS,
     }
     if not running:
@@ -934,13 +1033,13 @@ async def g2s_followup(
 
     args.append(message)
 
-    code, stdout, stderr, duration_ms = await _run_cli(
+    code, stdout, stderr, duration_ms, wake_count, stalled = await _run_cli_with_watchdog(
         cli, args, cwd=cwd, timeout_seconds=timeout
     )
     parsed = _parse_opencode_jsonl(stdout)
 
     report = _format_worker_report(
-        ok=(code == 0),
+        ok=(code == 0 and not stalled),
         cwd=cwd,
         service_url=service_url,
         parsed=parsed,
@@ -950,9 +1049,11 @@ async def g2s_followup(
         compact=compact,
         include_thinking=include_thinking,
         code=code,
-        stderr=stderr,
+        stderr=stderr or ("OpenCode stalled after wake-up nudge." if stalled else ""),
         fallback_session_id=session_id.strip(),
     )
+    if wake_count:
+        report["wake_count"] = wake_count
     return json.dumps(report, ensure_ascii=False)
 
 

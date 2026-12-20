@@ -48,8 +48,11 @@ Always minimize Antigravity context and turns:
    - `working_directory`: exact absolute path of the active workspace
    - `tasks`: 1 to 10 concise task objects (`task`, `title`, `thinking_strength`, `agent`, optional `files`)
    - `compact: true`
-3. If a worker reports a blocker or incomplete result, send a targeted follow-up
-   with `g2s_followup` on its `session_id`.
+3. If a worker reports a blocker, stall, or incomplete result (long wait without
+   a final reply), **automatically wake OpenCode** once: call `g2s_status` to
+   confirm the service is alive, then send a short nudge via `g2s_followup` on
+   its `session_id` (e.g. « Où en es-tu ? Résume et termine la tâche. ») before
+   escalating to the user.
 
 ## 4. Vulgarized Report to the User
 
