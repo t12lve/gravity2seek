@@ -419,8 +419,31 @@ export default function App() {
                 <img
                   className="hero-banner-img"
                   src="./assets/hero-banner.jpg"
-                  alt="Gravity2seek chibi whales floating in Gemini aurora gradient"
+                  alt="Badass cosmic space whales clashing in Antigravity aurora gradient"
                 />
+                <div className="banner-energy-sweep" aria-hidden="true" />
+                {[
+                  { left: '24%', top: '62%', size: 5, dur: '3.4s', delay: '0s' },
+                  { left: '46%', top: '48%', size: 7, dur: '2.9s', delay: '-1.1s' },
+                  { left: '54%', top: '40%', size: 4, dur: '3.8s', delay: '-0.6s' },
+                  { left: '68%', top: '58%', size: 6, dur: '3.2s', delay: '-1.8s' },
+                  { left: '36%', top: '36%', size: 4, dur: '4.1s', delay: '-2.2s' },
+                  { left: '78%', top: '44%', size: 5, dur: '3.5s', delay: '-0.9s' },
+                ].map((s, i) => (
+                  <span
+                    key={i}
+                    className="banner-spark"
+                    aria-hidden="true"
+                    style={{
+                      left: s.left,
+                      top: s.top,
+                      width: s.size,
+                      height: s.size,
+                      animationDuration: s.dur,
+                      animationDelay: s.delay,
+                    }}
+                  />
+                ))}
                 <div className="hero-banner-overlay">
                   <div className="stat-strip">
                     {t.stats.map((s) => (

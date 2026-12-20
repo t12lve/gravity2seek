@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/License-MIT-0EA5E9?style=flat-square" alt="MIT License" />
 </p>
 
-<img src="./assets/hero-banner.jpg" alt="Gravity2seek — floating chibi whales in Gemini & Antigravity gradient" width="100%" />
+<img src="./assets/hero-banner.jpg" alt="Gravity2seek — epic anime space whales clashing in Antigravity & Gemini gradient" width="100%" />
 
 </div>
 

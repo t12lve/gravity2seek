@@ -500,7 +500,26 @@ body {
   display: block;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  animation: gentleZoom 14s ease-in-out infinite alternate;
+  animation: battlePanZoom 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.banner-energy-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, rgba(34, 211, 238, 0.2), rgba(139, 92, 246, 0.14) 38%, transparent 72%);
+  mix-blend-mode: screen;
+  animation: energyPulse 3.8s ease-in-out infinite;
+}
+
+.banner-spark {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, #fff 0%, #22d3ee 45%, rgba(232, 121, 249, 0.6) 80%, transparent 100%);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
+  animation: bannerSparkFloat ease-in-out infinite;
 }
 
 .hero-banner-overlay {
@@ -933,6 +952,23 @@ body {
 @keyframes gentleZoom {
   0% { transform: scale(1); }
   100% { transform: scale(1.035); }
+}
+
+@keyframes battlePanZoom {
+  0% { transform: scale(1.03) translate(-1%, -0.5%); }
+  50% { transform: scale(1.09) translate(1.2%, 0.8%); }
+  100% { transform: scale(1.04) translate(-0.8%, 0.5%); }
+}
+
+@keyframes energyPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.96); }
+  50% { opacity: 0.85; transform: scale(1.08); }
+}
+
+@keyframes bannerSparkFloat {
+  0% { transform: translate(0, 0) scale(0.5); opacity: 0; }
+  30% { opacity: 0.95; }
+  100% { transform: translate(26px, -44px) scale(1.2); opacity: 0; }
 }
 
 @keyframes packetDown {
