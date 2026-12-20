@@ -127,43 +127,58 @@ def _get_opencode_model_state() -> dict[str, Any]:
 
 
 async def _discover_deepseek_free_fallbacks(cli: Path | None) -> list[str]:
-    """Discover OpenCode / OpenCode Go DeepSeek free fallback models dynamically."""
+    """Discover DeepSeek Flash fallback models dynamically (no non-flash/pro models)."""
     discovered: list[str] = []
     if cli:
         try:
             code, stdout, _, _ = await _run_cli(cli, ["models"], timeout_seconds=10)
             if code == 0:
                 lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
-                # Priority 1: opencode-go DeepSeek free
-                for m in lines:
-                    ml = m.lower()
-                    if ml.startswith("opencode-go/") and "deepseek" in ml and "free" in ml:
-                        discovered.append(m)
-                # Priority 2: opencode DeepSeek free
-                for m in lines:
-                    ml = m.lower()
-                    if ml.startswith("opencode/") and "deepseek" in ml and "free" in ml:
-                        discovered.append(m)
-                # Priority 3: opencode-go DeepSeek standard
-                for m in lines:
-                    ml = m.lower()
-                    if ml.startswith("opencode-go/") and "deepseek" in ml:
-                        discovered.append(m)
+                flash_lines = [
+                    m for m in lines if "deepseek" in m.lower() and "flash" in m.lower()
+                ]
+                # Priority 1: opencode-go DeepSeek Flash (standard first, then -fast)
+                go_flash = sorted(
+                    (m for m in flash_lines if m.lower().startswith("opencode-go/")),
+                    key=lambda m: (1 if "fast" in m.lower() else 0, m),
+                )
+                discovered.extend(go_flash)
+                # Priority 2: openkodo DeepSeek Flash (newest version first, economy last)
+                kodo_flash = sorted(
+                    (m for m in flash_lines if m.lower().startswith("openkodo/")),
+                    key=lambda m: (1 if "economy" in m.lower() else 0, m),
+                    reverse=False,
+                )
+                # Put newest dated non-economy build first
+                kodo_regular = sorted(
+                    (m for m in kodo_flash if "economy" not in m.lower()),
+                    reverse=True,
+                )
+                kodo_eco = [m for m in kodo_flash if "economy" in m.lower()]
+                discovered.extend(kodo_regular)
+                discovered.extend(kodo_eco)
+                # Priority 3: opencode DeepSeek Flash Free
+                opencode_free = sorted(
+                    m
+                    for m in flash_lines
+                    if m.lower().startswith("opencode/") and "free" in m.lower()
+                )
+                discovered.extend(opencode_free)
         except Exception:
             pass
 
-    # Safe public tail fallbacks if CLI discovery returns nothing
-    discovered.extend(
-        [
-            "opencode/deepseek-v4.1-flash-free",
-            "opencode-go/deepseek-v4.1-flash",
-        ]
-    )
+    discovered.append("opencode/deepseek-v4.1-flash-free")
     return discovered
 
 
 async def _get_model_fallback_chain(cli: Path | None = None) -> list[str]:
-    """Build ordered fallback chain: last used -> next most recent -> opencode-go/deepseek free."""
+    """Build ordered Flash fallback chain.
+
+    If `OPENCODE_MODEL_CHAIN` env var is set (comma-separated `provider/model`),
+    use that exact order exclusively. Otherwise: recent Flash models from
+    OpenCode state -> opencode-go DeepSeek Flash -> openkodo DeepSeek Flash
+    -> opencode DeepSeek Flash Free.
+    """
     chain: list[str] = []
 
     def _push(model_id: str | None) -> None:
@@ -173,26 +188,29 @@ async def _get_model_fallback_chain(cli: Path | None = None) -> list[str]:
         if cleaned and "/" in cleaned and cleaned not in chain:
             chain.append(cleaned)
 
-    # 1. Explicit env override (optional)
+    # 1. Explicit ordered chain override (strict)
+    env_chain = os.environ.get("OPENCODE_MODEL_CHAIN", "").strip()
+    if env_chain:
+        for item in env_chain.split(","):
+            _push(item)
+        if chain:
+            return chain
+
+    # 2. Optional single env override
     env_model = os.environ.get("OPENCODE_DEFAULT_MODEL", "").strip()
     if env_model:
         _push(env_model)
 
-    # 2. Recent models from OpenCode state, strictly newest -> oldest
+    # 3. Recent DeepSeek Flash models from OpenCode state, newest -> oldest
     state = _get_opencode_model_state()
     recent = state.get("recent") if isinstance(state.get("recent"), list) else []
     for entry in recent:
         if isinstance(entry, dict) and entry.get("providerID") and entry.get("modelID"):
-            _push(f"{entry['providerID']}/{entry['modelID']}")
+            mid = f"{entry['providerID']}/{entry['modelID']}"
+            if "flash" in mid.lower():
+                _push(mid)
 
-    # 3. Favorites if no recent models exist
-    favorites = state.get("favorite") if isinstance(state.get("favorite"), list) else []
-    if not recent:
-        for entry in favorites:
-            if isinstance(entry, dict) and entry.get("providerID") and entry.get("modelID"):
-                _push(f"{entry['providerID']}/{entry['modelID']}")
-
-    # 4. Final fallback: opencode-go > deepseek free (and opencode deepseek free)
+    # 4. Dynamic DeepSeek Flash fallbacks
     for fb in await _discover_deepseek_free_fallbacks(cli):
         _push(fb)
 
