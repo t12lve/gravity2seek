@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to **Gravity2seek** are documented in this file.
+
+## [1.1.1] - 2026-12-20
+
+### Fixed
+- **Flash-only automatic model fallback chain** (`gravity2seek_server.py`):
+  - Tries the most recent Flash model first, then dynamically falls back through:
+    1. `opencode-go` DeepSeek Flash
+    2. `openkodo` DeepSeek Flash (skipped automatically if not installed)
+    3. `opencode/deepseek-v4.1-flash-free`
+  - Detects both non-zero exit codes, JSONL `error` events, and empty responses as failures before retrying the next model.
+  - Added `model_used`, `fallback_from`, and `model_fallback_chain` fields in reports / `g2s_status`.
+- Added optional `OPENCODE_MODEL_CHAIN` environment variable for custom comma-separated fallback ordering.
+
+### Changed
+- **Hero page (`docs/` & `site/`)**:
+  - Replaced hero banner with a badass anime space whale battle illustration in Antigravity/Gemini colors.
+  - Added animated floating space whales (wagging tail, fluttering fin, blinking eye, rising zero-G bubbles), twinkling dual-layer starfield, orbital rings, and kinetic banner energy effects.
+  - Applied `unslop-ui` pass: tighter radii (`4px–8px`), removed eyebrows, status dots, pill badges, numbered tabs, decorative icons, and excess copy.
+
+## [1.1.0] - 2026-12-20
+
+### Added
+- Initial public release of **Gravity2seek** MCP server (`stdio`) + **`/g2s`** skill.
+- `g2s_spawn` supporting **1 to 10 parallel OpenCode/DeepSeek workers** with per-worker `thinking_strength` (`default`, `none`, `low`, `medium`, `high`, `max`).
+- `g2s_status`, `g2s_delegate`, `g2s_followup`, `g2s_sessions`, `g2s_inspect_session`.
+- Compact token-saving mode (`compact=True`) and plain-language summaries via `/g2s`.
+- Bilingual (`EN` / `FR`) README and animated React hero page deployed to GitHub Pages.
