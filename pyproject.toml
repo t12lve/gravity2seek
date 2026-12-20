@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gravity2seek"
+version = "1.1.0"
+description = "Local stdio MCP bridge from Antigravity (orchestrator) to a running OpenCode Desktop instance"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.0.0",
+]
+
+[project.scripts]
+gravity2seek = "gravity2seek_server:main"
+
+[tool.setuptools]
+py-modules = ["gravity2seek_server"]
