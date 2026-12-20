@@ -25,7 +25,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 SERVER_NAME = "Gravity2seek"
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.1.1"
 MAX_SPAWN_WORKERS = 10
 VALID_THINKING_LEVELS = ("default", "none", "low", "medium", "high", "max")
 COMPACT_REPORT_LIMIT = 2000
@@ -106,18 +106,10 @@ def _normalize_thinking_strength(value: str | None) -> str:
     return level
 
 
-def _detect_active_model_id() -> str | None:
-    """Detect OpenCode's current default `provider/model` from local state (no secrets).
-
-    Used ONLY when the caller explicitly requests a non-default `thinking_strength`
-    so we can pass `--model provider/model#<variant>` without hardcoding any model.
-    """
-    env_model = os.environ.get("OPENCODE_DEFAULT_MODEL", "").strip()
-    if env_model:
-        return env_model.split("#", 1)[0]
-
+def _get_opencode_model_state() -> dict[str, Any]:
+    """Read OpenCode's local model.json state (recent models, favorites, variants; no secrets)."""
     xdg_state = os.environ.get("XDG_STATE_HOME")
-    state_candidates = []
+    state_candidates: list[Path] = []
     if xdg_state:
         state_candidates.append(Path(xdg_state) / "opencode" / "model.json")
     state_candidates.append(Path.home() / ".local" / "state" / "opencode" / "model.json")
@@ -129,42 +121,116 @@ def _detect_active_model_id() -> str | None:
             data = json.loads(state_file.read_text(encoding="utf-8"))
         except Exception:
             continue
-        if not isinstance(data, dict):
-            continue
+        if isinstance(data, dict):
+            return data
+    return {}
 
-        variants = data.get("variant") if isinstance(data.get("variant"), dict) else {}
-        recent = data.get("recent") if isinstance(data.get("recent"), list) else []
-        favorites = data.get("favorite") if isinstance(data.get("favorite"), list) else []
 
-        # 1. Prefer a recently used model that also has an explicit variant configured
-        for entry in recent:
+async def _discover_deepseek_free_fallbacks(cli: Path | None) -> list[str]:
+    """Discover OpenCode / OpenCode Go DeepSeek free fallback models dynamically."""
+    discovered: list[str] = []
+    if cli:
+        try:
+            code, stdout, _, _ = await _run_cli(cli, ["models"], timeout_seconds=10)
+            if code == 0:
+                lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
+                # Priority 1: opencode-go DeepSeek free
+                for m in lines:
+                    ml = m.lower()
+                    if ml.startswith("opencode-go/") and "deepseek" in ml and "free" in ml:
+                        discovered.append(m)
+                # Priority 2: opencode DeepSeek free
+                for m in lines:
+                    ml = m.lower()
+                    if ml.startswith("opencode/") and "deepseek" in ml and "free" in ml:
+                        discovered.append(m)
+                # Priority 3: opencode-go DeepSeek standard
+                for m in lines:
+                    ml = m.lower()
+                    if ml.startswith("opencode-go/") and "deepseek" in ml:
+                        discovered.append(m)
+        except Exception:
+            pass
+
+    # Safe public tail fallbacks if CLI discovery returns nothing
+    discovered.extend(
+        [
+            "opencode/deepseek-v4.1-flash-free",
+            "opencode-go/deepseek-v4.1-flash",
+        ]
+    )
+    return discovered
+
+
+async def _get_model_fallback_chain(cli: Path | None = None) -> list[str]:
+    """Build ordered fallback chain: last used -> next most recent -> opencode-go/deepseek free."""
+    chain: list[str] = []
+
+    def _push(model_id: str | None) -> None:
+        if not model_id or not isinstance(model_id, str):
+            return
+        cleaned = model_id.strip().split("#", 1)[0]
+        if cleaned and "/" in cleaned and cleaned not in chain:
+            chain.append(cleaned)
+
+    # 1. Explicit env override (optional)
+    env_model = os.environ.get("OPENCODE_DEFAULT_MODEL", "").strip()
+    if env_model:
+        _push(env_model)
+
+    # 2. Recent models from OpenCode state, strictly newest -> oldest
+    state = _get_opencode_model_state()
+    recent = state.get("recent") if isinstance(state.get("recent"), list) else []
+    for entry in recent:
+        if isinstance(entry, dict) and entry.get("providerID") and entry.get("modelID"):
+            _push(f"{entry['providerID']}/{entry['modelID']}")
+
+    # 3. Favorites if no recent models exist
+    favorites = state.get("favorite") if isinstance(state.get("favorite"), list) else []
+    if not recent:
+        for entry in favorites:
             if isinstance(entry, dict) and entry.get("providerID") and entry.get("modelID"):
-                key = f"{entry['providerID']}/{entry['modelID']}"
-                if key in variants:
-                    return key
+                _push(f"{entry['providerID']}/{entry['modelID']}")
 
-        # 2. Otherwise first configured variant key
-        for key in variants.keys():
-            if isinstance(key, str) and "/" in key:
-                return key.split("#", 1)[0]
+    # 4. Final fallback: opencode-go > deepseek free (and opencode deepseek free)
+    for fb in await _discover_deepseek_free_fallbacks(cli):
+        _push(fb)
 
-        # 3. Fallback to most recent or favorite model
-        for pool in (recent, favorites):
-            for entry in pool:
-                if isinstance(entry, dict) and entry.get("providerID") and entry.get("modelID"):
-                    return f"{entry['providerID']}/{entry['modelID']}"
+    return chain
 
+
+def _detect_active_model_id() -> str | None:
+    """Return the most recently used OpenCode `provider/model` from local state (no secrets)."""
+    env_model = os.environ.get("OPENCODE_DEFAULT_MODEL", "").strip()
+    if env_model:
+        return env_model.split("#", 1)[0]
+
+    state = _get_opencode_model_state()
+    for pool_name in ("recent", "favorite"):
+        pool = state.get(pool_name) if isinstance(state.get(pool_name), list) else []
+        for entry in pool:
+            if isinstance(entry, dict) and entry.get("providerID") and entry.get("modelID"):
+                return f"{entry['providerID']}/{entry['modelID']}"
     return None
 
 
-def _build_model_arg(thinking_strength: str) -> str | None:
-    """Return `provider/model#variant` when a custom thinking strength is requested."""
+def _format_model_with_thinking(base_model: str, thinking_strength: str) -> str:
+    """Attach `#<thinking_strength>` when a non-default thinking strength is requested."""
     if thinking_strength == "default":
-        return None
-    base_model = _detect_active_model_id()
-    if not base_model:
-        return None
+        return base_model
     return f"{base_model}#{thinking_strength}"
+
+
+def _attempt_has_error(code: int, parsed: dict[str, Any]) -> bool:
+    """Detect CLI or provider/model errors even when JSONL exits with code 0."""
+    if code != 0:
+        return True
+    extra = parsed.get("extra_output") or []
+    if any(isinstance(line, str) and line.startswith("ERROR:") for line in extra):
+        return True
+    if not parsed.get("response") and not parsed.get("tools_used"):
+        return True
+    return False
 
 
 def _validate_working_dir(working_directory: str) -> Path:
@@ -471,51 +537,101 @@ async def _execute_single_task(
     timeout_seconds: int,
     prefix: str = "[G2S]",
 ) -> dict[str, Any]:
-    """Run a single OpenCode task and return its formatted report dict."""
+    """Run a single OpenCode task with automatic fallback:
+    last used model -> next most recent -> opencode-go / opencode deepseek free.
+    """
     clean_title = (title or task.strip().splitlines()[0])[:64].strip()
     if not clean_title.startswith("[G2S"):
         clean_title = f"{prefix} {clean_title}"
 
-    model_arg = _build_model_arg(thinking_strength)
-    args: list[str] = ["run", "--format", "json", "--title", clean_title]
-    if model_arg:
-        args.extend(["--model", model_arg])
-    if agent and agent.strip():
-        args.extend(["--agent", agent.strip()])
-    if auto_approve:
-        args.append("--auto")
-    if include_thinking:
-        args.append("--thinking")
-    if archived:
-        args.append("--archived")
-    if files:
-        for file_path in files:
-            resolved_file = Path(file_path)
-            if not resolved_file.is_absolute():
-                resolved_file = (cwd / resolved_file).resolve()
-            args.extend(["--file", str(resolved_file)])
+    chain = await _get_model_fallback_chain(cli)
+    candidates: list[str | None] = list(chain) if chain else [None]
 
-    args.append(task)
+    last_code = 1
+    last_stderr = ""
+    last_parsed: dict[str, Any] = _parse_opencode_jsonl("")
+    last_model_arg: str | None = None
+    total_duration_ms = 0
+    failed_models: list[str] = []
 
-    code, stdout, stderr, duration_ms = await _run_cli(
-        cli, args, cwd=cwd, timeout_seconds=timeout_seconds
-    )
-    parsed = _parse_opencode_jsonl(stdout)
-    return _format_worker_report(
-        ok=(code == 0),
+    for candidate in candidates:
+        model_arg = (
+            _format_model_with_thinking(candidate, thinking_strength)
+            if candidate
+            else None
+        )
+        args: list[str] = ["run", "--format", "json", "--title", clean_title]
+        if model_arg:
+            args.extend(["--model", model_arg])
+        if agent and agent.strip():
+            args.extend(["--agent", agent.strip()])
+        if auto_approve:
+            args.append("--auto")
+        if include_thinking:
+            args.append("--thinking")
+        if archived:
+            args.append("--archived")
+        if files:
+            for file_path in files:
+                resolved_file = Path(file_path)
+                if not resolved_file.is_absolute():
+                    resolved_file = (cwd / resolved_file).resolve()
+                args.extend(["--file", str(resolved_file)])
+        args.append(task)
+
+        code, stdout, stderr, duration_ms = await _run_cli(
+            cli, args, cwd=cwd, timeout_seconds=timeout_seconds
+        )
+        total_duration_ms += duration_ms
+        parsed = _parse_opencode_jsonl(stdout)
+
+        last_code = code
+        last_stderr = stderr
+        last_parsed = parsed
+        last_model_arg = model_arg
+
+        if not _attempt_has_error(code, parsed):
+            report = _format_worker_report(
+                ok=True,
+                cwd=cwd,
+                service_url=service_url,
+                parsed=parsed,
+                duration_ms=total_duration_ms,
+                thinking_strength=thinking_strength,
+                model_override=model_arg,
+                compact=compact,
+                include_thinking=include_thinking,
+                code=code,
+                stderr=stderr,
+                title=clean_title,
+                agent=agent,
+            )
+            if model_arg:
+                report["model_used"] = model_arg
+            if failed_models:
+                report["fallback_from"] = failed_models
+            return report
+
+        failed_models.append(model_arg or "default")
+
+    report = _format_worker_report(
+        ok=False,
         cwd=cwd,
         service_url=service_url,
-        parsed=parsed,
-        duration_ms=duration_ms,
+        parsed=last_parsed,
+        duration_ms=total_duration_ms,
         thinking_strength=thinking_strength,
-        model_override=model_arg,
+        model_override=last_model_arg,
         compact=compact,
         include_thinking=include_thinking,
-        code=code,
-        stderr=stderr,
+        code=last_code,
+        stderr=last_stderr,
         title=clean_title,
         agent=agent,
     )
+    if failed_models:
+        report["fallback_from"] = failed_models
+    return report
 
 
 @mcp.tool()
@@ -548,6 +664,7 @@ async def g2s_status(working_directory: str | None = None) -> str:
         "opencode_service_running": running,
         "opencode_service_url": service_url,
         "detected_default_model": _detect_active_model_id(),
+        "model_fallback_chain": await _get_model_fallback_chain(cli),
         "max_parallel_workers": MAX_SPAWN_WORKERS,
     }
     if not running:
@@ -778,7 +895,11 @@ async def g2s_followup(
     timeout = max(10, min(int(timeout_seconds), 1800))
     cli, service_url = await _require_running_opencode()
 
-    model_arg = _build_model_arg(level)
+    model_arg = None
+    if level != "default":
+        base_model = _detect_active_model_id()
+        if base_model:
+            model_arg = _format_model_with_thinking(base_model, level)
     args: list[str] = ["run", "--format", "json", "--session", session_id.strip()]
     if model_arg:
         args.extend(["--model", model_arg])
