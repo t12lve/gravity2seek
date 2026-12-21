@@ -54,12 +54,29 @@ Always minimize Antigravity context and turns:
    its `session_id` (e.g. « Où en es-tu ? Résume et termine la tâche. ») before
    escalating to the user.
 
-## 4. Vulgarized Report to the User
+## 4. Quality Gate (Strict `> 9/10`)
+
+After each worker returns a result, **Antigravity must grade it out of 10** on:
+- Exactitude & respect strict du brief
+- Qualité / propreté du code ou de la réponse
+- Vérifications effectuées & absence de régression
+
+Then call `g2s_review_retry` (or `g2s_followup`):
+- **`score > 9/10`** (ex. `9.5/10` ou `10/10`) → accepté.
+- **`score <= 9/10`** → **DeepSeek doit recommencer et faire mieux**.
+  Envoie un `feedback` précis, court et actionnable pour corriger chaque point
+  manquant (jusqu'à **3 tentatives max** par worker, en `high` ou `max` si
+  nécessaire, afin d'éviter toute boucle infinie).
+- Si après 3 tentatives la note reste `<= 9/10`, signale-le clairement à
+  l'utilisateur avec la note finale et les points restants.
+
+## 5. Vulgarized Report to the User
 
 When reporting back to the user:
 - Write in **clear, plain, accessible language** (vulgarisé, sans jargon inutile
   ni dump JSON brut).
 - Summarize briefly:
   - Ce qui a été fait (en termes simples)
+  - La **note finale `/10`** de chaque worker (et le nombre d'essais si relancé)
   - Les fichiers touchés (liens cliquables)
   - S'il reste un point d'attention ou une étape suivante.

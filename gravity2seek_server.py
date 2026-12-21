@@ -1063,6 +1063,119 @@ async def g2s_followup(
     return json.dumps(report, ensure_ascii=False)
 
 
+QUALITY_PASS_THRESHOLD = 9.0
+
+
+@mcp.tool()
+async def g2s_review_retry(
+    working_directory: str,
+    session_id: str,
+    score: float,
+    feedback: str,
+    attempt: int = 1,
+    max_attempts: int = 3,
+    thinking_strength: str = "high",
+    auto_approve: bool = True,
+    compact: bool = True,
+    timeout_seconds: int = 300,
+) -> str:
+    """Note le travail d'un worker DeepSeek (/10) et exige une amelioration si score <= 9/10.
+
+    - Si `score > 9.0` : travail accepte immediatement (aucun nouvel appel OpenCode).
+    - Si `score <= 9.0` et `attempt < max_attempts` : relance automatiquement la session
+      avec le `feedback` d'Antigravity pour corriger et depasser 9/10.
+    - Si `score <= 9.0` et `attempt >= max_attempts` : arrete la boucle et signale
+      qu'une intervention humaine ou d'Antigravity est requise.
+
+    Args:
+        working_directory: Chemin absolu du dossier de travail partage.
+        session_id: Identifiant de la session OpenCode evaluee.
+        score: Note attribuee par Antigravity entre 0 et 10.
+        feedback: Points precis et actionnables a corriger pour depasser 9/10.
+        attempt: Numero de la tentative actuelle (defaut 1).
+        max_attempts: Nombre maximal de tentatives par worker (defaut 3, max 5).
+        thinking_strength: Niveau de reflexion pour la nouvelle tentative (`high` defaut, `medium`, `max`, `default`).
+        auto_approve: Approuve automatiquement les permissions non refusees (--auto).
+        compact: Renvoie un compte-rendu compact pour economiser les tokens.
+        timeout_seconds: Delai max en secondes (10 a 1800, defaut 300).
+    """
+    _validate_working_dir(working_directory)
+    if not session_id or not session_id.strip():
+        raise ValueError("Le parametre `session_id` est obligatoire.")
+    s = float(score)
+    if s < 0.0 or s > 10.0:
+        raise ValueError("`score` doit etre compris entre 0 et 10.")
+
+    cur_attempt = max(1, int(attempt))
+    cap = max(1, min(int(max_attempts), 5))
+
+    if s > QUALITY_PASS_THRESHOLD:
+        return json.dumps(
+            {
+                "ok": True,
+                "passed": True,
+                "action": "accepted",
+                "session_id": session_id.strip(),
+                "score": s,
+                "threshold": QUALITY_PASS_THRESHOLD,
+                "attempt": cur_attempt,
+            },
+            ensure_ascii=False,
+        )
+
+    if cur_attempt >= cap:
+        return json.dumps(
+            {
+                "ok": False,
+                "passed": False,
+                "action": "max_attempts_reached",
+                "session_id": session_id.strip(),
+                "score": s,
+                "threshold": QUALITY_PASS_THRESHOLD,
+                "attempt": cur_attempt,
+                "max_attempts": cap,
+                "feedback": feedback.strip(),
+            },
+            ensure_ascii=False,
+        )
+
+    if not feedback or not feedback.strip():
+        raise ValueError(
+            "Le parametre `feedback` est obligatoire lorsque `score <= 9.0` "
+            "pour indiquer a DeepSeek comment s'ameliorer."
+        )
+
+    next_attempt = cur_attempt + 1
+    retry_prompt = (
+        f"Revue qualite Antigravity — note actuelle : {s}/10 "
+        f"(seuil exige : > {QUALITY_PASS_THRESHOLD}/10, tentative {next_attempt}/{cap}).\n"
+        f"Points a corriger absolument :\n{feedback.strip()}\n\n"
+        "Corrige tout proprement, verifie ton travail, puis reponds en 5 lignes max."
+    )
+
+    raw_followup = await g2s_followup(
+        working_directory=working_directory,
+        session_id=session_id.strip(),
+        message=retry_prompt,
+        thinking_strength=thinking_strength,
+        auto_approve=auto_approve,
+        compact=compact,
+        timeout_seconds=timeout_seconds,
+    )
+    data = json.loads(raw_followup)
+    data.update(
+        {
+            "passed": False,
+            "action": "retried",
+            "previous_score": s,
+            "threshold": QUALITY_PASS_THRESHOLD,
+            "attempt": next_attempt,
+            "max_attempts": cap,
+        }
+    )
+    return json.dumps(data, ensure_ascii=False)
+
+
 @mcp.tool()
 async def g2s_sessions(working_directory: str, limit: int = 10) -> str:
     """Liste les sessions OpenCode recentes pour le dossier de travail partage.

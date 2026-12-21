@@ -77,6 +77,7 @@ cp skills/g2s/SKILL.md ~/.gemini/config/skills/g2s/SKILL.md
 | `g2s_spawn` | Launches **1 to 10 parallel workers** in `working_directory` with per-worker `thinking_strength` and compact reporting. |
 | `g2s_delegate` | Sends a single task to OpenCode in the shared workspace. |
 | `g2s_followup` | Continues an existing `session_id` for fixes or review iterations. |
+| `g2s_review_retry` | Grades a worker `/10` and auto-retries with feedback whenever `score <= 9.0` (up to `max_attempts`). |
 | `g2s_sessions` | Lists recent OpenCode sessions for the active workspace. |
 | `g2s_inspect_session` | Reads the latest messages of a session for targeted review. |
 
