@@ -25,7 +25,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 SERVER_NAME = "Gravity2seek"
-SERVER_VERSION = "1.1.2"
+SERVER_VERSION = "1.2.0"
 MAX_SPAWN_WORKERS = 10
 VALID_THINKING_LEVELS = ("default", "medium", "high", "max")
 DEFAULT_THINKING_STRENGTH = "high"

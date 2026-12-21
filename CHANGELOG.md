@@ -2,6 +2,12 @@
 
 All notable changes to **Gravity2seek** are documented in this file.
 
+## [1.2.0] - 2026-12-21
+
+### Added
+- **Strict `> 9/10` quality gate (`g2s_review_retry`)**: grades each worker out of 10; accepts immediately when `score > 9.0`, or auto-retries via `g2s_followup` with actionable feedback when `score <= 9.0` (capped at `max_attempts=3` by default, max `5`).
+- Updated `/g2s` skill to enforce grading, automatic retry loops, and final `/10` scores in user reports.
+
 ## [1.1.2] - 2026-12-21
 
 ### Added
