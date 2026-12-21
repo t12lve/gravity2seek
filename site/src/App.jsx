@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy, Github } from 'lucide-react'
 
-const THINKING_LEVELS = ['default', 'none', 'low', 'medium', 'high', 'max']
+const THINKING_LEVELS = ['medium', 'high', 'max', 'default']
 
 const COPY = {
   en: {
@@ -214,7 +214,7 @@ export default function App() {
       : 'en'
   const [lang, setLang] = useState(initialLang)
   const [workerCount, setWorkerCount] = useState(4)
-  const [thinking, setThinking] = useState('default')
+  const [thinking, setThinking] = useState('high')
   const [installTab, setInstallTab] = useState('mcp')
   const [copiedId, setCopiedId] = useState(null)
 

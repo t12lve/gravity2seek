@@ -35,7 +35,7 @@
 ### Why Gravity2seek?
 - **Zero API keys, zero OAuth sharing** — Antigravity remains unmodified, OpenCode keeps its own authentication, and Gravity2seek never proxies models or reads tokens.
 - **Both apps stay running** — Gravity2seek delegates strictly to your running OpenCode Desktop background service (never spawns `--standalone`).
-- **1 to 10 parallel workers (`g2s_spawn`)** — dispatch up to 10 OpenCode/DeepSeek sessions in a single MCP call with per-worker `thinking_strength` (`default`, `none`, `low`, `medium`, `high`, `max`).
+- **1 to 10 parallel workers (`g2s_spawn`)** — dispatch up to 10 OpenCode/DeepSeek sessions in a single MCP call with per-worker `thinking_strength` (`high` by default, `medium`, `max`, `default` — never `low` or `none`).
 - **Same workspace enforced** — every call requires and validates `working_directory` and passes it as `cwd` to OpenCode.
 - **Token economy by design** — `compact=True` returns concise summaries (no raw thinking dumps) so Antigravity saves context for orchestration.
 - **Live visibility** — sessions are prefixed `[G2S]` and stay visible in your OpenCode Desktop window.
@@ -67,8 +67,8 @@ cp skills/g2s/SKILL.md ~/.gemini/config/skills/g2s/SKILL.md
 
 3. **Use `/g2s` in Antigravity**:
 - `/g2s` — asks how many DeepSeek workers (`1–10`) and which `thinking_strength` to spawn.
-- `/g2s 4 low — generate unit tests for the 4 modules`
-- `/g2s 3 (1:max, 2-3:low) — audit architecture then patch helpers`
+- `/g2s 4 high — generate unit tests for the 4 modules`
+- `/g2s 3 (1:max, 2-3:medium) — audit architecture then patch helpers`
 
 ### MCP Tools
 | Tool | Description |
@@ -89,7 +89,7 @@ cp skills/g2s/SKILL.md ~/.gemini/config/skills/g2s/SKILL.md
 ### Principes & avantages
 - **Zéro clé API, zéro OAuth partagé** — Antigravity reste non modifié et OpenCode conserve sa propre authentification.
 - **Les deux applications doivent être en route** — délégation exclusive au service local d'OpenCode Desktop déjà démarré (jamais de mode `--standalone`).
-- **1 à 10 workers en parallèle (`g2s_spawn`)** — un seul appel MCP orchestre jusqu'à 10 sessions OpenCode/DeepSeek avec un `thinking_strength` par worker (`default`, `none`, `low`, `medium`, `high`, `max`).
+- **1 à 10 workers en parallèle (`g2s_spawn`)** — un seul appel MCP orchestre jusqu'à 10 sessions OpenCode/DeepSeek avec un `thinking_strength` par worker (`high` par défaut, `medium`, `max`, `default` — jamais `low` ni `none`).
 - **Même dossier de travail garanti** — chaque appel exige et valide `working_directory`, transmis comme `cwd` à OpenCode.
 - **Économie de tokens intégrée** — mode `compact=True` par défaut (pas de blocs de *thinking* renvoyés à Antigravity).
 - **Visibilité en direct** — les sessions `[G2S] ...` apparaissent directement dans votre fenêtre OpenCode Desktop.
@@ -100,7 +100,7 @@ cp skills/g2s/SKILL.md ~/.gemini/config/skills/g2s/SKILL.md
 
 1. Ajoutez l'entrée `gravity2seek` dans `~/.gemini/config/mcp_config.json` (voir bloc JSON ci-dessus).
 2. Copiez `skills/g2s/SKILL.md` dans `~/.gemini/config/skills/g2s/SKILL.md`.
-3. Tapez `/g2s` dans Antigravity (ou `/g2s 4 low — ...`) pour lancer vos baleines !
+3. Tapez `/g2s` dans Antigravity (ou `/g2s 4 high — ...`) pour lancer vos baleines !
 
 ---
 

@@ -27,7 +27,8 @@ from mcp.server.fastmcp import FastMCP
 SERVER_NAME = "Gravity2seek"
 SERVER_VERSION = "1.1.1"
 MAX_SPAWN_WORKERS = 10
-VALID_THINKING_LEVELS = ("default", "none", "low", "medium", "high", "max")
+VALID_THINKING_LEVELS = ("default", "medium", "high", "max")
+DEFAULT_THINKING_STRENGTH = "high"
 COMPACT_REPORT_LIMIT = 2000
 DEFAULT_WAKE_AFTER_SECONDS = int(os.environ.get("OPENCODE_WAKE_AFTER_SECONDS", "90") or "90")
 DEFAULT_WAKE_GRACE_SECONDS = 30
@@ -96,10 +97,15 @@ def _find_opencode_cli() -> Path | None:
 
 
 def _normalize_thinking_strength(value: str | None) -> str:
-    """Validate and normalize the requested thinking strength."""
+    """Validate and normalize the requested thinking strength (defaults to `high`; never `low`/`none`)."""
     if not value or not value.strip():
-        return "default"
+        return DEFAULT_THINKING_STRENGTH
     level = value.strip().lower()
+    if level in ("none", "low"):
+        raise ValueError(
+            f"`thinking_strength`={level!r} est desactive. "
+            f"Valeurs autorisees : {', '.join(VALID_THINKING_LEVELS)} (defaut : {DEFAULT_THINKING_STRENGTH})."
+        )
     if level not in VALID_THINKING_LEVELS:
         raise ValueError(
             f"`thinking_strength` invalide ({value!r}). "
@@ -814,7 +820,7 @@ async def g2s_delegate(
     task: str,
     title: str | None = None,
     agent: str = "build",
-    thinking_strength: str = "default",
+    thinking_strength: str = "high",
     files: list[str] | None = None,
     auto_approve: bool = True,
     include_thinking: bool = False,
@@ -829,7 +835,7 @@ async def g2s_delegate(
         task: Brief precis et concis de la tache a confier a OpenCode (DeepSeek).
         title: Titre court affiche dans OpenCode Desktop (prefixe automatiquement par [G2S]).
         agent: Agent OpenCode (`build` pour modifier, `plan` ou `explore` pour lecture seule).
-        thinking_strength: Niveau de reflexion (`default`, `none`, `low`, `medium`, `high`, `max`).
+        thinking_strength: Niveau de reflexion (`high` par defaut, `medium`, `max` ou `default` ; `low`/`none` desactives).
         files: Liste optionnelle de chemins de fichiers a joindre (-f).
         auto_approve: Approuve automatiquement les permissions non refusees (--auto).
         include_thinking: Si True, inclut les blocs de reflexion (desactive par defaut pour economiser des tokens).
@@ -868,7 +874,7 @@ async def g2s_delegate(
 async def g2s_spawn(
     working_directory: str,
     tasks: list[dict[str, Any]],
-    default_thinking_strength: str = "default",
+    default_thinking_strength: str = "high",
     auto_approve: bool = True,
     archived: bool = False,
     compact: bool = True,
@@ -982,7 +988,7 @@ async def g2s_followup(
     working_directory: str,
     session_id: str,
     message: str,
-    thinking_strength: str = "default",
+    thinking_strength: str = "high",
     files: list[str] | None = None,
     auto_approve: bool = True,
     include_thinking: bool = False,

@@ -17,13 +17,13 @@ currently running **OpenCode Desktop** instance in the exact same
 
 The user may specify parameters inline, e.g.:
 - `/g2s 3 high — refactor modules A, B and C`
-- `/g2s 5 (1:max, 2-5:low) — audit and fix tests`
+- `/g2s 5 (1:max, 2-5:medium) — audit and fix tests`
 
-If the **worker count (1–10)** or **thinking strength** (`default`, `none`,
-`low`, `medium`, `high`, `max`) is missing, ask briefly before spawning:
+If the **worker count (1–10)** or **thinking strength** (`high` default, `medium`,
+`max`, `default`) is missing, ask briefly before spawning:
 - **Nombre de DeepSeek à lancer** : `1` à `10`
-- **Thinking strength** : `default` (réglage actif dans OpenCode), `none`, `low`,
-  `medium`, `high`, `max` — ou répartition personnalisée par worker.
+- **Thinking strength** : `high` (défaut recommandé), `medium`, `max` ou `default`
+  — **jamais `low` ni `none`**.
 
 ## 2. Token-Economy Rules (Antigravity Side)
 
