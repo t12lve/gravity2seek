@@ -2,6 +2,16 @@
 
 All notable changes to **Gravity2seek** are documented in this file.
 
+## [1.1.2] - 2026-12-21
+
+### Added
+- **Default auto wake-up watchdog** (`_run_cli_with_watchdog`): nudges the OpenCode background service after `90s` of silence (`OPENCODE_WAKE_AFTER_SECONDS`), waits `30s` grace, then cleanly stops stalled runs and advances to the next Flash fallback model.
+- Added automatic wake-up nudge rule (`g2s_status` + `g2s_followup`) to the `/g2s` skill.
+
+### Changed
+- **`high` is now the default `thinking_strength`** across `g2s_delegate`, `g2s_spawn`, `g2s_followup`, `/g2s` skill, README, and hero simulator.
+- **`low` and `none` are disabled** (rejected with an explicit error).
+
 ## [1.1.1] - 2026-12-20
 
 ### Fixed
